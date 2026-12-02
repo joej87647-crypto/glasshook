@@ -3,8 +3,8 @@ package com.typefree.glasshook
 import android.app.Dialog
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
-import android.graphics.drawable.Drawable
 import android.view.View
+import android.view.ViewGroup
 import de.robv.android.xposed.IXposedHookLoadPackage
 import de.robv.android.xposed.XC_MethodHook
 import de.robv.android.xposed.XposedBridge
@@ -17,9 +17,6 @@ class GlassHook : IXposedHookLoadPackage {
         if (lpparam.packageName != "com.typefree.ime") return
         XposedBridge.log("[GlassHook] attached")
 
-        hookBackgroundSetter("setBackground")
-        hookBackgroundSetter("setBackgroundDrawable")
-
         runCatching {
             XposedHelpers.findAndHookMethod(
                 "android.inputmethodservice.SoftInputWindow",
@@ -28,9 +25,10 @@ class GlassHook : IXposedHookLoadPackage {
                 object : XC_MethodHook() {
                     override fun afterHookedMethod(param: MethodHookParam) {
                         val d = param.thisObject as? Dialog ?: return
-                        d.window?.decorView?.post {
+                        val decor = d.window?.decorView ?: return
+                        decor.post {
                             runCatching {
-                                d.window?.decorView?.setBackgroundColor(Color.TRANSPARENT)
+                                clearBackgrounds(decor)
                             }
                         }
                     }
@@ -42,29 +40,18 @@ class GlassHook : IXposedHookLoadPackage {
         }
     }
 
-    private fun hookBackgroundSetter(methodName: String) {
+    private fun clearBackgrounds(view: View) {
         runCatching {
-            XposedHelpers.findAndHookMethod(
-                View::class.java,
-                methodName,
-                Drawable::class.java,
-                object : XC_MethodHook() {
-                    override fun beforeHookedMethod(param: MethodHookParam) {
-                        val view = param.thisObject as? View ?: return
-                        if (view.rootView !== view) return
-                        val d = param.args[0]
-                        val bgName = if (d == null) "null" else d.javaClass.name
-                        XposedBridge.log("[GlassHook] " + methodName + " root=" + view.javaClass.name + " bg=" + bgName)
-                        if (d is ColorDrawable && d.color != Color.TRANSPARENT) {
-                            param.args[0] = ColorDrawable(Color.TRANSPARENT)
-                            XposedBridge.log("[GlassHook] replaced root background")
-                        }
-                    }
-                }
-            )
-            XposedBridge.log("[GlassHook] " + methodName + " hooked")
-        }.onFailure {
-            XposedBridge.log("[GlassHook] " + methodName + " hook failed")
+            val bg = view.background
+            if (bg is ColorDrawable && bg.color != Color.TRANSPARENT) {
+                view.background = null
+                XposedBridge.log("[GlassHook] cleared " + view.javaClass.name)
+            }
+        }
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) {
+                clearBackgrounds(view.getChildAt(i))
+            }
         }
     }
 }
