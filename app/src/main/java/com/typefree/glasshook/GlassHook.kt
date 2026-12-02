@@ -41,7 +41,7 @@ class GlassHook : IXposedHookLoadPackage {
                         val d = param.args[0]
                         if (d is ColorDrawable && d.color != Color.TRANSPARENT) {
                             param.args[0] = ColorDrawable(Color.TRANSPARENT)
-                            XposedBridge.log("[GlassHook] replaced root background: #%08X", d.color)
+                            XposedBridge.log("[GlassHook] replaced root background: #" + Integer.toHexString(d.color))
                         }
                     }
                 }
